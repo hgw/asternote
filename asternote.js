@@ -63,7 +63,7 @@
   'use strict';
 
   // 版の番号。package.json と同じ値にする。scripts/build-wordpress.sh が確かめる
-  var VERSION = '0.11.3';
+  var VERSION = '0.12.0';
 
   var script = document.currentScript;
   var config = {
@@ -226,6 +226,7 @@
     'settings': '<path d="M9.671 4.136a2.34 2.34 0 0 1 4.659 0 2.34 2.34 0 0 0 3.319 1.915 2.34 2.34 0 0 1 2.33 4.033 2.34 2.34 0 0 0 0 3.831 2.34 2.34 0 0 1-2.33 4.033 2.34 2.34 0 0 0-3.319 1.915 2.34 2.34 0 0 1-4.659 0 2.34 2.34 0 0 0-3.32-1.915 2.34 2.34 0 0 1-2.33-4.033 2.34 2.34 0 0 0 0-3.831A2.34 2.34 0 0 1 6.35 6.051a2.34 2.34 0 0 0 3.319-1.915"/><circle cx="12" cy="12" r="3"/>',
     'grip-vertical': '<circle cx="9" cy="12" r="1"/><circle cx="9" cy="5" r="1"/><circle cx="9" cy="19" r="1"/><circle cx="15" cy="12" r="1"/><circle cx="15" cy="5" r="1"/><circle cx="15" cy="19" r="1"/>',
     'chevron-down': '<path d="m6 9 6 6 6-6"/>',
+    'square-dashed': '<path d="M5 3a2 2 0 0 0-2 2"/><path d="M19 3a2 2 0 0 1 2 2"/><path d="M21 19a2 2 0 0 1-2 2"/><path d="M5 21a2 2 0 0 1-2-2"/><path d="M9 3h1"/><path d="M9 21h1"/><path d="M14 3h1"/><path d="M14 21h1"/><path d="M3 9v1"/><path d="M21 9v1"/><path d="M3 14v1"/><path d="M21 14v1"/>',
     'external-link': '<path d="M15 3h6v6"/><path d="M10 14 21 3"/><path d="M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6"/>',
     'heart': '<path d="M2 9.5a5.5 5.5 0 0 1 9.591-3.676.56.56 0 0 0 .818 0A5.49 5.49 0 0 1 22 9.5c0 2.29-1.5 4-3 5.5l-5.492 5.313a2 2 0 0 1-3 .019L5 15c-1.5-1.5-3-3.2-3-5.5"/>',
   };
@@ -635,6 +636,28 @@
       // 文字は見えなくするだけで残す。読み上げではボタンの名前になる
       '@media (max-width:420px){.pn-btn--collapse{padding:0 8px}.pn-btn--collapse>span:not(.pn-icon){position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}}',
       '@media (max-width:380px){.pn-bar{gap:4px}.pn-island{gap:4px}.pn-island .pn-check{padding:0 2px}}',
+      // 左右の辺では、バーを縦に並べる。横長のままだと、ページの本文に大きくかぶるため
+      // 幅は決め打ちにする。置くモードや通知で中身が変わっても、幅が変わらないように
+      '.pn-bar:is([data-edge="left"],[data-edge="right"]){flex-direction:column}',
+      '.pn-bar:is([data-edge="left"],[data-edge="right"]) .pn-island{flex-direction:column;width:46px;height:auto}',
+      // ボタンは文字を見えなくし、アイコンだけにする。文字は残すので、読み上げではボタンの名前になる。見た目の名前は title で示す
+      '.pn-bar:is([data-edge="left"],[data-edge="right"]) .pn-btn{width:32px;min-width:32px;padding:0}',
+      '.pn-bar:is([data-edge="left"],[data-edge="right"]) .pn-btn>span:not(.pn-icon),.pn-bar:is([data-edge="left"],[data-edge="right"]) .pn-mode-text{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}',
+      '.pn-bar:is([data-edge="left"],[data-edge="right"]) .pn-grip{width:32px;height:20px;min-height:20px;margin:0 0 -2px}',
+      '.pn-bar:is([data-edge="left"],[data-edge="right"]) .pn-grip svg{transform:rotate(90deg)}',
+      // 「範囲で指定」は、アイコンの切り替えボタンの見た目にする。チェックボックスは見えなくするだけで、読み上げとキーボードではそのまま使う
+      '.pn-mode-icon{display:none}',
+      '.pn-bar:is([data-edge="left"],[data-edge="right"]) .pn-mode-icon{display:inline-flex}',
+      '.pn-bar:is([data-edge="left"],[data-edge="right"]) .pn-mode{justify-content:center;width:32px;padding:0;border-radius:calc(var(--pn-radius) - 2px);background:var(--pn-subtle)}',
+      '.pn-bar:is([data-edge="left"],[data-edge="right"]) .pn-mode:hover{background:var(--pn-subtle-hover)}',
+      '.pn-bar:is([data-edge="left"],[data-edge="right"]) .pn-mode:has(input:checked){background:var(--pn-primary);color:var(--pn-primary-fg)}',
+      '.pn-bar:is([data-edge="left"],[data-edge="right"]) .pn-mode:has(input:focus-visible){outline:2px solid var(--pn-ring);outline-offset:2px}',
+      '.pn-bar:is([data-edge="left"],[data-edge="right"]) .pn-mode input{position:absolute;width:1px;height:1px;margin:0;opacity:0;pointer-events:none}',
+      // エラーと通知は、バーの横に札で出す。エラーは上の端、通知は下の端にそろえる
+      '.pn-bar:is([data-edge="left"],[data-edge="right"]) .pn-hint{top:0;bottom:auto;max-width:calc(100vw - 82px)}',
+      '.pn-bar:is([data-edge="left"],[data-edge="right"]) .pn-island>.pn-notice{position:absolute;bottom:0;max-width:calc(100vw - 82px)}',
+      '.pn-bar[data-edge="left"] .pn-hint,.pn-bar[data-edge="left"] .pn-island>.pn-notice{left:calc(100% + 6px);right:auto}',
+      '.pn-bar[data-edge="right"] .pn-hint,.pn-bar[data-edge="right"] .pn-island>.pn-notice{right:calc(100% + 6px);left:auto}',
       '.pn-close{display:inline-flex;flex:none;align-items:center;justify-content:center;width:36px;height:36px;padding:0;border-radius:999px;color:var(--pn-fg);cursor:pointer}',
       '.pn-close:hover{background:var(--pn-subtle)}',
       // ボタンは文字で分かるので、枠のコントラストには頼らない
@@ -741,7 +764,7 @@
     document.body.appendChild(layer);
 
     // キーボードで押したとき（click の detail が 0）は、置く位置を十字のカーソルで選べるようにする
-    var addBtn = h('button', { type: 'button', class: 'pn-btn pn-btn--primary', onclick: function (e) { setPlacing(!state.placing, { keyboard: e.detail === 0 }); } }, label('plus', t('bar.add')));
+    var addBtn = h('button', { type: 'button', class: 'pn-btn pn-btn--primary', title: t('bar.add'), onclick: function (e) { setPlacing(!state.placing, { keyboard: e.detail === 0 }); } }, label('plus', t('bar.add')));
     var listBtn = h('button', { type: 'button', class: 'pn-btn pn-btn--collapse', title: t('bar.list'), 'aria-expanded': 'false', onclick: toggleList }, label('list', t('bar.list')));
     // 完了したメモは、設定でチェックを入れたときだけ表示する。選んだ状態はブラウザに保存する
     state.showDone = ls.get(KEY + 'showDone') === '1';
@@ -757,7 +780,10 @@
     // トグルボタンより、入っているかどうかが分かりやすいので、チェックボックスにする
     var modeBox = h('input', { type: 'checkbox' });
     modeBox.addEventListener('change', function () { setPlaceMode(modeBox.checked ? 'area' : 'point'); });
-    var modeSeg = h('label', { class: 'pn-check pn-mode', title: t('bar.areaTitle'), hidden: '' }, [modeBox, document.createTextNode(t('bar.area'))]);
+    // アイコンは、左右の辺で縦に並べたときだけ出す
+    var modeIcon = iconEl('square-dashed');
+    modeIcon.classList.add('pn-mode-icon');
+    var modeSeg = h('label', { class: 'pn-check pn-mode', title: t('bar.areaTitle'), hidden: '' }, [modeBox, modeIcon, h('span', { class: 'pn-mode-text', text: t('bar.area') })]);
     // 設定はアイコンだけのボタン。名前は aria-label で付ける
     var settingsBtn = h('button', {
       type: 'button', class: 'pn-btn pn-btn--icon', 'aria-label': t('bar.settings'), title: t('bar.settings'),
@@ -862,7 +888,7 @@
       add.appendChild(iconEl('arrow-left'));
     } else {
       add.removeAttribute('aria-label');
-      add.removeAttribute('title');
+      add.title = t('bar.add');
       label('plus', t('bar.add')).forEach(function (el) { add.appendChild(el); });
     }
     // 置いている間は、置く操作に関係のない部品を隠す。一覧も閉じる
@@ -1729,13 +1755,14 @@
     var root = document.documentElement;
     var s = el.style;
     var horizontal = prefs.edge === 'top' || prefs.edge === 'bottom';
+    // 辺によって縦と横の並びが変わるので、大きさを測る前に辺を付ける
+    el.dataset.edge = prefs.edge;
     var room = horizontal ? root.clientWidth - el.offsetWidth : root.clientHeight - el.offsetHeight;
     var range = Math.max(0, room - EDGE_GAP * 2);
     var near = prefs.t <= 0.5;
     var along = Math.round(EDGE_GAP + (near ? prefs.t : 1 - prefs.t) * range) + 'px';
     var across = EDGE_GAP + 'px';
     s.left = s.right = s.top = s.bottom = 'auto';
-    el.dataset.edge = prefs.edge;
     if (horizontal) {
       s[near ? 'left' : 'right'] = along;
       s[prefs.edge] = across;
@@ -1756,6 +1783,16 @@
     var w = panel.offsetWidth;
     // 一覧は長くなるので画面の 60% までにする。設定は短いので、空いている高さいっぱいまで使う
     var cap = function (px) { return panel === listPanel ? 'min(60vh, ' + px + 'px)' : px + 'px'; };
+    // 左右の辺では、バーの横に開く。上の端はバーにそろえ、入りきらなければ画面の内側に寄せる
+    if (prefs.edge === 'left' || prefs.edge === 'right') {
+      var x = prefs.edge === 'left' ? r.right + 8 : r.left - 8 - w;
+      s.left = Math.round(Math.min(Math.max(EDGE_GAP, x), vw - w - EDGE_GAP)) + 'px';
+      s.right = 'auto';
+      s.bottom = 'auto';
+      s.maxHeight = cap(vh - EDGE_GAP * 2);
+      s.top = Math.round(Math.min(Math.max(EDGE_GAP, r.top), vh - panel.offsetHeight - EDGE_GAP)) + 'px';
+      return;
+    }
     var left = (r.left + r.right) / 2 < vw / 2 ? r.left : r.right - w;
     s.left = Math.round(Math.min(Math.max(EDGE_GAP, left), vw - w - EDGE_GAP)) + 'px';
     s.right = 'auto';
