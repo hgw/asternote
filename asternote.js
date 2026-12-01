@@ -63,7 +63,7 @@
   'use strict';
 
   // 版の番号。package.json と同じ値にする。scripts/build-wordpress.sh が確かめる
-  var VERSION = '0.12.0';
+  var VERSION = '0.13.0';
 
   var script = document.currentScript;
   var config = {
@@ -91,6 +91,7 @@
       'hint.point': 'クリックで点、ドラッグで範囲を指定', 'hint.keys': '。矢印キーで動かし、Enter で決定',
       'cursor': 'メモを置く位置。矢印キーで動かし、Enter で決定。Shift と矢印キーで大きく動く',
       'pin.note': 'メモ {n}', 'pin.area': '範囲', 'pin.lost': '（元の要素が見つからない）',
+      'pin.hidden': '今は見えない場所', 'viewer.hidden': 'このメモは、今は見えない場所にあります。モーダルなどを開くと、ピンが出ます。',
       'close': '閉じる',
       'editor.new': '新しいメモ', 'editor.edit': 'メモを編集',
       'editor.kind': '種類', 'editor.body': '本文', 'editor.bodyPlaceholder': '決まったこと、直したいこと', 'editor.name': '名前',
@@ -140,6 +141,7 @@
       'hint.point': 'Click for a point, drag for an area', 'hint.keys': '. Move with the arrow keys and press Enter',
       'cursor': 'Where to place the note. Move with the arrow keys and press Enter. Hold Shift to move faster',
       'pin.note': 'Note {n}', 'pin.area': 'area', 'pin.lost': '(original element not found) ',
+      'pin.hidden': 'not visible now', 'viewer.hidden': 'This note is in a place that is not visible now. Open the modal or similar to show its pin.',
       'close': 'Close',
       'editor.new': 'New note', 'editor.edit': 'Edit note',
       'editor.kind': 'Type', 'editor.body': 'Text', 'editor.bodyPlaceholder': 'Decisions, things to fix', 'editor.name': 'Name',
@@ -535,12 +537,23 @@
     try { return document.querySelector(note.selector); } catch (e) { return null; }
   }
 
+  // 要素が画面に見えているか。閉じたモーダルの中の要素は、ページにあっても見えない
+  // 透明度が 0 の祖先も見えないものとして扱う。フェードで開くモーダルは、開き終えてから見える
+  function isShown(el) {
+    if (!el.getClientRects().length) return false;
+    if (el.checkVisibility) return el.checkVisibility({ opacityProperty: true, visibilityProperty: true });
+    return true;
+  }
+
   // ページ上の位置。範囲のメモでは右下の x2, y2 も返す
   // el を渡したときは探し直さない。null を渡せば「見つからない」として扱う
+  // 要素はあるが見えないときは hidden を立てる。ピンは隠し、位置は保存した値で返す
+  // showModal() のダイアログが開いている間は、ダイアログの外の要素も見えないものとして扱う。ダイアログの下に隠れているため
   function positionOf(note, el) {
     if (arguments.length < 2) el = findAnchor(note);
     var area = isArea(note);
-    if (el && el.isConnected && el.getClientRects().length) {
+    var hidden = !!el && el.isConnected && (!isShown(el) || (!!modalHost && !modalHost.contains(el)));
+    if (el && el.isConnected && !hidden) {
       var r = el.getBoundingClientRect();
       var ox = r.left + window.scrollX, oy = r.top + window.scrollY;
       return {
@@ -554,13 +567,109 @@
       x: note.px * w, y: note.py,
       x2: area ? (note.px2 != null ? note.px2 * w : note.px * w) : null,
       y2: area ? (note.py2 != null ? note.py2 : note.py) : null,
-      lost: true,
+      lost: !hidden,
+      hidden: hidden,
     };
   }
 
   // ---------- 画面 ----------
   var state = { enabled: false, placing: false, notes: [], openId: null, showDone: false };
   var layer, bar, popover, listPanel, settingsPanel, launcher;
+
+  // ---------- 最上位の層 ----------
+  // Asternote の画面は popover にして、ブラウザの最上位の層に出す。z-index に最大値を使うサイトのモーダルより上に出るように
+  // popover を使えないブラウザでは、z-index の最大値と DOM の並びで上に出す
+  var canTopLayer = typeof HTMLElement !== 'undefined' && Object.prototype.hasOwnProperty.call(HTMLElement.prototype, 'popover');
+  // 最上位の層に出した要素。出した順に並べる。あとに出したものほど上になる
+  var topEls = [];
+  // 開いている showModal() のダイアログのうち、一番上のもの。開いている間は、Asternote の画面をこの中に移す
+  // ダイアログの外は操作できなくなるため。最上位の層の中では、DOM の親が変わっても見た目の位置は変わらない
+  var modalHost = null;
+  var modalStack = [];
+
+  function showOnTop(el) {
+    if (!canTopLayer) return;
+    try {
+      if (!el.hasAttribute('popover')) el.setAttribute('popover', 'manual');
+      if (el.matches(':popover-open')) el.hidePopover();
+      el.showPopover();
+    } catch (e) { /* つながっていない要素などは出せない。z-index で上に出す */ }
+  }
+
+  function mount(el) {
+    (modalHost || document.body).appendChild(el);
+    showOnTop(el);
+    topEls = topEls.filter(function (x) { return x !== el && x.isConnected; });
+    topEls.push(el);
+  }
+
+  // Asternote の画面を、出した順に出し直す。サイトがあとから最上位の層に何かを出したときに呼ぶ
+  // 出し直すとフォーカスが外れるので、元に戻す
+  function raise() {
+    var active = document.activeElement;
+    var parent = modalHost || document.body;
+    topEls = topEls.filter(function (el) { return el.isConnected; });
+    topEls.forEach(function (el) {
+      if (el.parentNode !== parent) parent.appendChild(el);
+      showOnTop(el);
+    });
+    if (active && active !== document.activeElement && active.isConnected && isOwn(active)) active.focus({ preventScroll: true });
+  }
+
+  // 開いている showModal() のダイアログを、開いた順に覚える。:modal を使えないブラウザでは何もしない
+  function updateModalHost() {
+    if (!canTopLayer) return false;
+    var open;
+    try { open = Array.prototype.slice.call(document.querySelectorAll('dialog:modal')); } catch (e) { return false; }
+    modalStack = modalStack.filter(function (d) { return open.indexOf(d) !== -1; });
+    open.forEach(function (d) { if (modalStack.indexOf(d) === -1 && !isOwn(d)) modalStack.push(d); });
+    var next = modalStack[modalStack.length - 1] || null;
+    var changed = next !== modalHost;
+    modalHost = next;
+    return changed;
+  }
+
+  // サイトの変化を見張る。ダイアログや popover が開いたら、Asternote を上に出し直す
+  // モーダルが開いたり閉じたりしたら、ピンの位置と、見えるかどうかを描き直す
+  function watchPage() {
+    var raiseSoon = false;
+    var onLayerChange = function () {
+      if (raiseSoon) return;
+      raiseSoon = true;
+      Promise.resolve().then(function () {
+        raiseSoon = false;
+        // ダイアログの中に移していた画面が、ダイアログごと消されたら、body に戻す
+        // 自分で消した要素は親を持たないので、戻さない
+        topEls.forEach(function (el) { if (!el.isConnected && el.parentNode) document.body.appendChild(el); });
+        updateModalHost();
+        raise();
+        reflowPage();
+        if (listPanel && !listPanel.hidden) renderList();
+      });
+    };
+    // 動き続けるページでも描き直しが詰まらないよう、間引いて呼ぶ
+    var timer = null;
+    var reflowPage = function () {
+      if (timer) return;
+      timer = setTimeout(function () { timer = null; updatePositions(); }, 50);
+    };
+    document.addEventListener('toggle', function (e) { if (!isOwn(e.target)) onLayerChange(); }, true);
+    document.addEventListener('transitionend', function (e) { if (!isOwn(e.target)) reflowPage(); }, true);
+    document.addEventListener('animationend', function (e) { if (!isOwn(e.target)) reflowPage(); }, true);
+    if (!window.MutationObserver) return;
+    new MutationObserver(function (records) {
+      var layerChanged = false, pageChanged = false;
+      for (var i = 0; i < records.length; i++) {
+        var r = records[i];
+        if (r.type === 'childList' && modalHost && !modalHost.isConnected) layerChanged = true;
+        if (isOwn(r.target)) continue;
+        if (r.type === 'attributes' && r.attributeName === 'open' && r.target.nodeName === 'DIALOG') layerChanged = true;
+        pageChanged = true;
+      }
+      if (layerChanged) onLayerChange();
+      else if (pageChanged) reflowPage();
+    }).observe(document.documentElement, { subtree: true, childList: true, attributes: true, attributeFilter: ['class', 'style', 'hidden', 'open'] });
+  }
   var listeners = [];
 
   function h(tag, attrs, children) {
@@ -593,12 +702,15 @@
       '[data-asternote] *,[data-asternote] *::before,[data-asternote] *::after{box-sizing:border-box}',
       // display を指定した要素でも hidden 属性で隠れるようにする。指定すると UA の display:none より優先されるため
       '[data-asternote][hidden],[data-asternote] [hidden]{display:none!important}',
+      // 最上位の層に出すための popover が持つ、ブラウザの初期の見た目を打ち消す。位置と大きさは、部品ごとの指定で決める
+      // :where で詳細度を 0 にする。部品ごとの指定より弱くするため
+      ':where([data-asternote][popover]){inset:auto;width:auto;height:auto;margin:0;padding:0;border:0;background:transparent;color:inherit;overflow:visible}',
       // ピンのフォーカスリングは白の縁を挟み、どの背景でも見えるようにする
       '[data-asternote] :focus-visible,.pn-pin:focus-visible{outline:2px solid var(--pn-ring);outline-offset:2px}',
       '.pn-pin:focus-visible{outline:none;box-shadow:0 0 0 2px #fff,0 0 0 4px var(--pn-ring)}',
       '.pn-icon{display:inline-flex;flex:none;line-height:0}',
       '.pn-icon svg{width:16px;height:16px}',
-      '.pn-layer{position:absolute;left:0;top:0;width:0;height:0;z-index:2147483000}',
+      '.pn-layer{position:absolute;left:0;top:0;width:0;height:0;z-index:2147483647}',
       // サイトの CSS がボタンに付けた指定を打ち消す。例えば Pico CSS は [type=button] に下の余白を付けるので、バーの中でボタンが上にずれる
       // 大きさと余白は、このあとの部品ごとの指定で決める。そのため、この行は部品の指定より前に置く
       '.pn-btn,.pn-close,.pn-x,.pn-item,.pn-disclosure,.pn-pin,.pn-grip{margin:0;width:auto;height:auto;min-width:0;font:inherit;line-height:inherit;letter-spacing:inherit;text-transform:none;border-radius:0;box-shadow:none}',
@@ -614,19 +726,19 @@
       '.pn-area{position:absolute;border:2px solid var(--pn-c);border-radius:4px;pointer-events:none}',
       '.pn-area.is-lost{border-style:dashed;opacity:.6}',
       // キーボードで置く位置を示す十字。中心が置く位置になる
-      '.pn-cursor{position:fixed;z-index:2147483002;width:32px;height:32px;margin:-16px 0 0 -16px;border:2px solid var(--pn-open);border-radius:999px;box-shadow:0 0 0 2px #fff;pointer-events:none;outline:none}',
+      '.pn-cursor{position:fixed;z-index:2147483647;width:32px;height:32px;margin:-16px 0 0 -16px;border:2px solid var(--pn-open);border-radius:999px;box-shadow:0 0 0 2px #fff;pointer-events:none;outline:none}',
       '.pn-cursor::before,.pn-cursor::after{content:"";position:absolute;left:50%;top:50%;background:var(--pn-open);box-shadow:0 0 0 1px #fff}',
       '.pn-cursor::before{width:2px;height:44px;margin:-22px 0 0 -1px}',
       '.pn-cursor::after{width:44px;height:2px;margin:-1px 0 0 -22px}',
       '.pn-mode{margin:0}',
-      '.pn-draft{position:fixed;z-index:2147483000;border:2px dashed var(--pn-primary);border-radius:4px;background:color-mix(in srgb,var(--pn-primary) 8%,transparent);pointer-events:none}',
+      '.pn-draft{position:fixed;z-index:2147483647;border:2px dashed var(--pn-primary);border-radius:4px;background:color-mix(in srgb,var(--pn-primary) 8%,transparent);pointer-events:none}',
       'html.pn-placing{touch-action:none;user-select:none}',
       'html.pn-placing,html.pn-placing *{cursor:crosshair!important}',
       'html.pn-placing [data-asternote],html.pn-placing [data-asternote] *,html.pn-placing [data-asternote-ignore],html.pn-placing [data-asternote-ignore] *{cursor:auto!important}',
       'html.pn-placing [data-asternote] button,html.pn-placing [data-asternote-ignore] button,html.pn-placing [data-asternote-ignore] a{cursor:pointer!important}',
       // 浮いている面の枠は飾りなので薄くてよい
       '.pn-island,.pn-pop,.pn-list,.pn-settings,.pn-close{border:1px solid var(--pn-border);border-radius:var(--pn-radius);background:var(--pn-bg);box-shadow:0 8px 16px rgba(0,0,0,.12)}',
-      '.pn-bar{position:fixed;left:12px;bottom:12px;z-index:2147483001;display:flex;align-items:center;gap:8px;max-width:calc(100vw - 24px)}',
+      '.pn-bar{position:fixed;left:12px;bottom:12px;z-index:2147483647;display:flex;align-items:center;gap:8px;max-width:calc(100vw - 24px)}',
       // バーの高さは決め打ちにする。置くモードや通知で中身が変わっても、高さが変わらないように
       // 折り返さず、入りきらない案内と通知は末尾を省略する。読み上げでは全文を読む
       '.pn-island{display:flex;flex-wrap:nowrap;gap:6px;align-items:center;min-width:0;height:46px;padding:6px}',
@@ -684,7 +796,7 @@
       '.pn-notice{padding:4px 8px;border:1px solid #fcd34d;border-radius:calc(var(--pn-radius) - 2px);background:#fffbeb;color:#92400e}',
       '.pn-error{margin:8px 0 0;color:var(--pn-danger)}',
       '.pn-error:empty{display:none}',
-      '.pn-pop{position:absolute;z-index:2147483002;width:300px;max-width:calc(100vw - 16px);overflow:auto;padding:14px}',
+      '.pn-pop{position:absolute;z-index:2147483647;width:300px;max-width:calc(100vw - 16px);overflow:auto;padding:14px}',
       '.pn-pop:focus{outline:none}',
       '.pn-pop textarea,.pn-pop input[type="text"],.pn-pop select,.pn-settings input[type="text"]{display:block;width:100%;min-height:32px;margin:6px 0;padding:6px 8px;border:1px solid var(--pn-input);border-radius:calc(var(--pn-radius) - 2px);background:var(--pn-bg);color:var(--pn-fg);height:auto;font:inherit;box-shadow:none}',
       '.pn-pop textarea{min-height:88px;resize:vertical}',
@@ -719,7 +831,7 @@
       '.pn-line{display:block;margin-top:2px}',
       '.pn-tag{display:inline-flex;align-items:center;gap:3px;padding:2px 8px;border-radius:999px;color:#fff;font-size:12px;font-weight:500;margin-right:6px}',
       '.pn-tag .pn-icon svg{width:12px;height:12px;stroke-width:2.5}',
-      '.pn-list{position:fixed;left:12px;bottom:64px;z-index:2147483001;width:340px;max-width:calc(100vw - 24px);max-height:60vh;overflow:auto;padding:4px}',
+      '.pn-list{position:fixed;left:12px;bottom:64px;z-index:2147483647;width:340px;max-width:calc(100vw - 24px);max-height:60vh;overflow:auto;padding:4px}',
       '.pn-list ol{margin:0;padding:0;list-style:none}',
       '.pn-list li+li{border-top:1px solid var(--pn-border)}',
       '.pn-item{display:block;width:100%;padding:8px;border:0;border-radius:calc(var(--pn-radius) - 2px);background:none;color:inherit;font:inherit;text-align:left;cursor:pointer}',
@@ -727,13 +839,13 @@
       '.pn-empty{margin:0;padding:10px;color:var(--pn-muted)}',
       // 起動ボタンは、バーと同じ高さと見た目にする。開いたり閉じたりしても、高さが変わらないように
       // 起動ボタンは [data-asternote] の要素そのものなので、.pn-btn の font:inherit ではサイトの書体を受け継ぐ。書体はここで決める
-      '.pn-launch{position:fixed;left:12px;bottom:12px;z-index:2147483001;height:46px;padding:0 16px;font:500 13px/1 system-ui,sans-serif;border:1px solid var(--pn-border);border-radius:var(--pn-radius);background:var(--pn-bg);box-shadow:0 8px 16px rgba(0,0,0,.12)}',
+      '.pn-launch{position:fixed;left:12px;bottom:12px;z-index:2147483647;height:46px;padding:0 16px;font:500 13px/1 system-ui,sans-serif;border:1px solid var(--pn-border);border-radius:var(--pn-radius);background:var(--pn-bg);box-shadow:0 8px 16px rgba(0,0,0,.12)}',
       '.pn-launch:hover{background:var(--pn-subtle)}',
       // バーを動かすつまみ。キーボードでは設定の中から位置を選ぶので、フォーカスは当てない
       '.pn-grip{display:inline-flex;align-items:center;justify-content:center;width:20px;min-height:32px;margin-right:-2px;border-radius:calc(var(--pn-radius) - 2px);color:var(--pn-muted);cursor:grab;touch-action:none}',
       '.pn-grip:hover{background:var(--pn-subtle)}',
       '.pn-bar.is-moving,.pn-bar.is-moving *{cursor:grabbing!important;user-select:none}',
-      '.pn-settings{position:fixed;left:12px;bottom:64px;z-index:2147483001;width:300px;max-width:calc(100vw - 24px);overflow:auto;padding:14px}',
+      '.pn-settings{position:fixed;left:12px;bottom:64px;z-index:2147483647;width:300px;max-width:calc(100vw - 24px);overflow:auto;padding:14px}',
       '.pn-settings .pn-check{display:flex;padding:0}',
       '.pn-field{display:flex;align-items:center;gap:8px;margin:4px 0 0 22px}',
       '.pn-settings input.pn-key{display:inline-block;width:3em;margin:0;text-align:center;text-transform:uppercase}',
@@ -761,7 +873,7 @@
   function build() {
     injectStyle();
     layer = h('div', { class: 'pn-layer', 'data-asternote': '' });
-    document.body.appendChild(layer);
+    mount(layer);
 
     // キーボードで押したとき（click の detail が 0）は、置く位置を十字のカーソルで選べるようにする
     var addBtn = h('button', { type: 'button', class: 'pn-btn pn-btn--primary', title: t('bar.add'), onclick: function (e) { setPlacing(!state.placing, { keyboard: e.detail === 0 }); } }, label('plus', t('bar.add')));
@@ -801,11 +913,11 @@
     bar.srHint = srHint;
     bar.notice = notice;
     if (pendingNotice) setNotice(pendingNotice);
-    document.body.appendChild(bar);
+    mount(bar);
 
     if (config.ui !== 'none') {
       launcher = h('button', { type: 'button', class: 'pn-btn pn-launch', 'data-asternote': '', onclick: function () { api.toggle(); } }, label('logo', t('launcher')));
-      document.body.appendChild(launcher);
+      mount(launcher);
     }
 
     document.addEventListener('pointerdown', onPlacePointerDown, true);
@@ -846,6 +958,8 @@
       if (launcher) offsetObserver.observe(launcher);
     }
     window.addEventListener('load', reflow);
+    watchPage();
+    if (updateModalHost()) raise();
     if (window.ResizeObserver) new ResizeObserver(reflow).observe(document.body);
     layoutBar();
     // 固定表示やスクロールする枠の中の要素にも追従するよう、スクロールのたびに位置を計算し直す
@@ -982,7 +1096,7 @@
   function drawCorner(cx, cy) {
     if (!cornerEl) {
       cornerEl = h('div', { class: 'pn-draft', 'data-asternote': '' });
-      document.body.appendChild(cornerEl);
+      mount(cornerEl);
     }
     var c = cornerClient();
     cornerEl.style.left = Math.min(c.x, cx) + 'px';
@@ -1015,7 +1129,7 @@
         'aria-label': t('cursor'),
       });
       cursorEl.addEventListener('keydown', onCursorKey);
-      document.body.appendChild(cursorEl);
+      mount(cursorEl);
     }
     // 移動のときはピンの今の位置から、ほかは画面の中央から始める
     var movePin = state.moveTarget && pinFor(state.moveTarget);
@@ -1097,7 +1211,7 @@
       if (!draft && Math.hypot(last.x - s0.x, last.y - s0.y) < DRAG_THRESHOLD) return;
       if (!draft) {
         draft = h('div', { class: 'pn-draft', 'data-asternote': '' });
-        document.body.appendChild(draft);
+        mount(draft);
       }
       drawDraft();
     };
@@ -1233,6 +1347,8 @@
   }
 
   function movePin(pin, pos) {
+    pin.hidden = !!pos.hidden;
+    if (pin.areaEl) pin.areaEl.hidden = !!pos.hidden;
     pin.style.left = pos.x + 'px';
     pin.style.top = pos.y + 'px';
     pin.classList.toggle('is-lost', pos.lost);
@@ -1435,7 +1551,7 @@
     popover = h('div', { class: 'pn-pop', 'data-asternote': '', role: 'dialog', 'aria-labelledby': titleId, tabindex: '-1' },
       [top, close].concat(children));
     popover.returnTo = returnTo || (document.activeElement !== document.body ? document.activeElement : null);
-    document.body.appendChild(popover);
+    mount(popover);
     updateBarVisibility();
     // 中身が増えて高さが変わったら、置き直す。エラーや確認の文言が出て、画面の下にはみ出すことがあるため
     if (window.ResizeObserver) {
@@ -1651,6 +1767,7 @@
       : t('viewer.noteNoNum');
     showPopover([
       h('p', { class: 'pn-body pn-body--view', 'data-user-text': '', text: note.body }),
+      positionOf(note).hidden ? h('p', { class: 'pn-meta pn-hidden-note', text: t('viewer.hidden') }) : null,
       metaEl('div', note),
       h('div', { class: 'pn-row' }, [toggleDone, edit, move]),
     ], title, returnTo || note.id, [kindLabel, done ? statusTag(s) : null, imp ? starsEl(imp) : null]);
@@ -1681,7 +1798,7 @@
     if (!listPanel) {
       listPanel = h('div', { class: 'pn-list', 'data-asternote': '', role: 'region', 'aria-label': t('list.region'), id: 'pn-list', hidden: '' });
       bar.listBtn.setAttribute('aria-controls', 'pn-list');
-      document.body.appendChild(listPanel);
+      mount(listPanel);
       if (offsetObserver) offsetObserver.observe(listPanel);
     }
     listPanel.hidden = !listPanel.hidden;
@@ -2017,7 +2134,7 @@
       h('p', { class: 'pn-foot' }, [repo]),
     ]);
     settingsPanel.parts = { keyBox: keyBox, doneBox: doneBox, keyInput: keyInput, keyError: keyError, hideBox: hideBox, pos: pos };
-    document.body.appendChild(settingsPanel);
+    mount(settingsPanel);
   }
 
   // 設定の値を、パネルの表示にそろえる
@@ -2053,7 +2170,8 @@
         type: 'button', class: 'pn-item',
         onclick: function () {
           var pos = positionOf(n);
-          window.scrollTo({ top: Math.max(0, pos.y - 120), behavior: 'smooth' });
+          // 見えない場所のメモは、保存した位置へ動いても何もないので、スクロールしない
+          if (!pos.hidden) window.scrollTo({ top: Math.max(0, pos.y - 120), behavior: 'smooth' });
           openViewer(n, item);
         },
       }, [
@@ -2061,6 +2179,7 @@
           statusTag(s, (i + 1) + ' '),
           isMemo(kindOf(n.kind)) ? null : h('span', { class: 'pn-kind' }, [iconEl(kindOf(n.kind).icon), h('span', { text: kindOf(n.kind).label })]),
           importanceOf(n) ? starsEl(importanceOf(n)) : null,
+          positionOf(n).hidden ? h('span', { class: 'pn-meta', text: t('pin.hidden') }) : null,
         ]),
         h('span', { class: 'pn-line', 'data-user-text': '', text: n.body.length > 60 ? n.body.slice(0, 60) + '…' : n.body }),
         metaEl('span', n, 'pn-line'),
