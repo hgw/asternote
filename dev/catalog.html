@@ -214,6 +214,45 @@
       </div>
       <button type="button" class="pn-close" aria-label="メモを閉じる" data-icon="x"></button>
     </div>
+    <h3>左右の辺</h3>
+    <p class="cap">縦に並べ、ボタンはアイコンだけにする。通知とエラーは、バーの横に札で出す。</p>
+    <div class="row" style="gap:120px;align-items:flex-start">
+      <div class="cell"><div class="pn-bar" data-edge="left" role="region" aria-label="メモ">
+        <div class="pn-island">
+          <span class="pn-grip" aria-hidden="true" data-icon="grip-vertical"></span>
+          <button type="button" class="pn-btn pn-btn--primary" data-icon="plus" title="メモを追加">メモを追加</button>
+          <button type="button" class="pn-btn" data-icon="list" title="一覧">一覧</button>
+          <button type="button" class="pn-btn pn-btn--icon" aria-label="設定" data-icon="settings" title="設定"></button>
+        </div>
+        <button type="button" class="pn-close" aria-label="メモを閉じる" data-icon="x"></button>
+      </div><span class="cap">通常</span></div>
+      <div class="cell"><div class="pn-bar" data-edge="left" role="region" aria-label="メモ">
+        <div class="pn-island">
+          <span class="pn-grip" aria-hidden="true" data-icon="grip-vertical"></span>
+          <button type="button" class="pn-btn pn-btn--icon" aria-label="戻る" data-icon="arrow-left"></button>
+          <label class="pn-check pn-mode"><input type="checkbox"><span class="pn-mode-icon" data-icon="square-dashed"></span><span class="pn-mode-text">範囲で指定</span></label>
+        </div>
+        <button type="button" class="pn-close" aria-label="メモを閉じる" data-icon="x"></button>
+      </div><span class="cap">置くモード</span></div>
+      <div class="cell"><div class="pn-bar" data-edge="left" role="region" aria-label="メモ">
+        <div class="pn-island">
+          <span class="pn-grip" aria-hidden="true" data-icon="grip-vertical"></span>
+          <button type="button" class="pn-btn pn-btn--icon" aria-label="戻る" data-icon="arrow-left"></button>
+          <label class="pn-check pn-mode"><input type="checkbox" checked><span class="pn-mode-icon" data-icon="square-dashed"></span><span class="pn-mode-text">範囲で指定</span></label>
+        </div>
+        <button type="button" class="pn-close" aria-label="メモを閉じる" data-icon="x"></button>
+      </div><span class="cap">範囲で指定</span></div>
+      <div class="cell"><div class="pn-bar" data-edge="left" role="region" aria-label="メモ">
+        <div class="pn-island">
+          <span class="pn-grip" aria-hidden="true" data-icon="grip-vertical"></span>
+          <button type="button" class="pn-btn pn-btn--primary" data-icon="plus" title="メモを追加">メモを追加</button>
+          <button type="button" class="pn-btn" data-icon="list" title="一覧">一覧</button>
+          <button type="button" class="pn-btn pn-btn--icon" aria-label="設定" data-icon="settings" title="設定"></button>
+          <span class="pn-notice">ブラウザに保存しています</span>
+        </div>
+        <button type="button" class="pn-close" aria-label="メモを閉じる" data-icon="x"></button>
+      </div><span class="cap">通知あり</span></div>
+    </div>
   </div>
 </section>
 
