@@ -1822,6 +1822,7 @@
       try { ok = document.execCommand('copy'); } catch (e) { ok = false; }
       area.remove();
       if (back && typeof back.focus === 'function') back.focus({ preventScroll: true });
+      // コピーできなかったときは、エラーの札に URL を出す。手で写せるように
       if (ok) resolve(); else reject(new Error(text));
     });
   }
