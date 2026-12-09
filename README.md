@@ -51,7 +51,7 @@ The page in these images is fictional and was made for this explanation.
 Install it from GitHub with npm. Specify the version with a tag.
 
 ```sh
-npm i github:hgw/asternote#v0.13.0
+npm i github:hgw/asternote#v0.14.0
 ```
 
 `asternote-copy` copies `asternote.js` and `api.php` to the public directory.
@@ -134,7 +134,7 @@ Load `asternote.js` from jsDelivr. Only `api.php` and the config file go on your
 3. Add the script tag to the page
 
    ```html
-   <script src="https://cdn.jsdelivr.net/gh/hgw/asternote@v0.13.0/asternote.js"
+   <script src="https://cdn.jsdelivr.net/gh/hgw/asternote@v0.14.0/asternote.js"
            data-endpoint="/asternote/api.php"
            data-project="myproject" defer></script>
    ```
@@ -258,6 +258,8 @@ An `asternote:ready` event fires on `document` when the script has loaded.
 - Notes without a name show "Anonymous". The Japanese screen shows "ななしさん". The saved name stays empty
 - Times within the last week are relative, such as "5 min ago" or "17 hr ago". Older ones show the date. Hover to see the exact time
 - "List" shows the notes on the page
+- The link icon at the top right of the popover copies a URL that opens the note. It is the page URL with `?asternote=<note id>` added
+- Opening that URL scrolls to the note and opens its popover. It opens even when the notes are closed. This does not count as your choice to show them
 - A pin is recorded relative to the clicked element. If the element disappears, the pin is shown at the recorded position with a dashed outline
 - Pins inside fixed elements or scrolling containers are repositioned as you scroll
 - If an element is nested so deeply that its selector is too long, the nearest parent that fits the limit is used as the anchor

@@ -63,7 +63,7 @@
   'use strict';
 
   // 版の番号。package.json と同じ値にする。scripts/build-wordpress.sh が確かめる
-  var VERSION = '0.13.0';
+  var VERSION = '0.14.0';
 
   var script = document.currentScript;
   var config = {
@@ -101,6 +101,8 @@
       'editor.dirty': '書きかけの内容があります。保存するか、キャンセルしてください',
       'viewer.note': 'メモ {n}', 'viewer.noteNoNum': 'メモ', 'viewer.done': '完了', 'viewer.reopen': '未完了に戻す',
       'viewer.edit': '編集', 'viewer.move': '移動',
+      'link.copy': 'リンクをコピー', 'link.copied': 'リンクをコピーしました', 'link.copyFailed': 'リンクをコピーできませんでした',
+      'link.openFailed': 'リンクのメモを開けませんでした',
       'list.region': 'メモの一覧', 'list.empty': 'このページのメモはまだありません。',
       'list.doneHidden': '完了したメモが {n} 件あります。設定の「完了したメモも表示」で見られます。',
       'list.doneHidden1': '完了したメモが 1 件あります。設定の「完了したメモも表示」で見られます。',
@@ -151,6 +153,8 @@
       'editor.dirty': 'You have unsaved text. Save or cancel it',
       'viewer.note': 'Note {n}', 'viewer.noteNoNum': 'Note', 'viewer.done': 'Done', 'viewer.reopen': 'Mark as open',
       'viewer.edit': 'Edit', 'viewer.move': 'Move',
+      'link.copy': 'Copy link', 'link.copied': 'Link copied', 'link.copyFailed': 'Could not copy the link',
+      'link.openFailed': 'Could not open the linked note',
       'list.region': 'Note list', 'list.empty': 'No notes on this page yet.',
       'list.doneHidden': '{n} done notes are hidden. Turn on "Show done notes" in Settings to see them.',
       'list.doneHidden1': '1 done note is hidden. Turn on "Show done notes" in Settings to see it.',
@@ -221,6 +225,7 @@
     'pencil': '<path d="M21.174 6.812a1 1 0 0 0-3.986-3.987L3.842 16.174a2 2 0 0 0-.5.83l-1.321 4.352a.5.5 0 0 0 .623.622l4.353-1.32a2 2 0 0 0 .83-.497z"/><path d="m15 5 4 4"/>',
     'trash-2': '<path d="M10 11v6"/><path d="M14 11v6"/><path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6"/><path d="M3 6h18"/><path d="M8 6V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"/>',
     'check': '<path d="M20 6 9 17l-5-5"/>',
+    'link': '<path d="M10 13a5 5 0 0 0 7.54.54l3-3a5 5 0 0 0-7.07-7.07l-1.72 1.71"/><path d="M14 11a5 5 0 0 0-7.54-.54l-3 3a5 5 0 0 0 7.07 7.07l1.71-1.71"/>',
     'sticky-note': '<path d="M21 9a2.4 2.4 0 0 0-.706-1.706l-3.588-3.588A2.4 2.4 0 0 0 15 3H5a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2z"/><path d="M15 3v5a1 1 0 0 0 1 1h5"/>',
     'lightbulb': '<path d="M15 14c.2-1 .7-1.7 1.5-2.5 1-.9 1.5-2.2 1.5-3.5A6 6 0 0 0 6 8c0 1 .2 2.2 1.5 3.5.7.7 1.3 1.5 1.5 2.5"/><path d="M9 18h6"/><path d="M10 22h4"/>',
     'wrench': '<path d="M14.7 6.3a1 1 0 0 0 0 1.4l1.6 1.6a1 1 0 0 0 1.4 0l3.106-3.105c.32-.322.863-.22.983.218a6 6 0 0 1-8.259 7.057l-7.91 7.91a1 1 0 0 1-2.999-3l7.91-7.91a6 6 0 0 1 7.057-8.259c.438.12.54.662.219.984z"/>',
@@ -803,6 +808,9 @@
       '.pn-title{margin:0 0 4px;padding-right:32px;color:inherit;font-family:inherit;font-weight:600;font-size:14px;line-height:inherit}',
       '.pn-x{position:absolute;top:8px;right:8px;display:inline-flex;align-items:center;justify-content:center;width:32px;height:32px;padding:0;border:0;border-radius:999px;background:none;color:var(--pn-muted);cursor:pointer}',
       '.pn-x:hover{background:var(--pn-subtle);color:var(--pn-fg)}',
+      // リンクのコピーは × の左に置く。見出しの行は、2つのボタンの分だけ右を空ける
+      '.pn-x.pn-x--link{right:44px}',
+      '.pn-pop:has(.pn-x--link) .pn-headrow{padding-right:68px}',
       '.pn-label{margin-top:10px;color:var(--pn-muted);font-size:12px;font-weight:500}',
       '.pn-sep{margin-top:12px;border-top:1px solid var(--pn-border)}',
       // サイトの CSS が role="group" に付けた幅、角丸、影を打ち消す。Pico CSS は、中のボタンを横に伸ばし、隣り合う角を四角にする
@@ -1772,11 +1780,84 @@
       h('div', { class: 'pn-row' }, [toggleDone, edit, move]),
     ], title, returnTo || note.id, [kindLabel, done ? statusTag(s) : null, imp ? starsEl(imp) : null]);
     var viewer = popover;
+    var link = linkButton(note);
+    popover.insertBefore(link, popover.querySelector('.pn-x'));
+    popover.appendChild(link.status);
     popover.target = note;
     popover.targetEl = findAnchor(note);
     movePopover();
     // キーボードで開いたときに、読み上げとフォーカスが吹き出しに移るようにする
     popover.focus({ preventScroll: true });
+  }
+
+  // ---------- メモへのリンク ----------
+  // ページの URL に ?asternote=<id> を付けると、開いたときにそのメモを出す
+  // ハッシュは使わない。ページ内リンクや、ハッシュで画面を切り替えるサイトとぶつかるため
+  var LINK_PARAM = 'asternote';
+  var LINK_ID = /^[\w-]{1,40}$/;
+
+  function noteUrl(note) {
+    var url = new URL(location.href);
+    url.searchParams.set(LINK_PARAM, note.id);
+    url.hash = '';
+    return url.href;
+  }
+
+  function linkedId() {
+    var id;
+    try { id = new URLSearchParams(location.search).get(LINK_PARAM); } catch (e) { return null; }
+    return id && LINK_ID.test(id) ? id : null;
+  }
+
+  // clipboard API は https か localhost でしか使えない。使えないときは、選択してコピーする古い方法に切り替える
+  function copyText(text) {
+    if (navigator.clipboard && window.isSecureContext) return navigator.clipboard.writeText(text);
+    return new Promise(function (resolve, reject) {
+      var area = h('textarea', { 'data-asternote': '', readonly: '', 'aria-hidden': 'true', style: 'position:fixed;top:0;left:-9999px;opacity:0' });
+      area.value = text;
+      var back = document.activeElement;
+      document.body.appendChild(area);
+      area.select();
+      var ok = false;
+      try { ok = document.execCommand('copy'); } catch (e) { ok = false; }
+      area.remove();
+      if (back && typeof back.focus === 'function') back.focus({ preventScroll: true });
+      if (ok) resolve(); else reject(new Error(text));
+    });
+  }
+
+  // アイコンだけのボタン。コピーできたら 2 秒だけチェックに変え、読み上げで知らせる
+  // 文字は変えない。名前と大きさが変わらないようにするため。知らせる欄はボタンの外に置く。ボタンの名前に混ざらないように
+  var COPIED_MS = 2000;
+  function linkButton(note) {
+    var status = h('span', { class: 'pn-sr', role: 'status' });
+    var icon = iconEl('link');
+    var timer = 0;
+    var btn = h('button', {
+      type: 'button', class: 'pn-x pn-x--link', 'aria-label': t('link.copy'), title: t('link.copy'),
+      onclick: function () {
+        copyText(noteUrl(note)).then(function () {
+          clearTimeout(timer);
+          btn.replaceChild(iconEl('check'), btn.firstChild);
+          status.textContent = t('link.copied');
+          timer = setTimeout(function () {
+            btn.replaceChild(icon, btn.firstChild);
+            status.textContent = '';
+          }, COPIED_MS);
+        }).catch(function (err) { showError(t('link.copyFailed'), err); });
+      },
+    }, [icon]);
+    btn.status = status;
+    return btn;
+  }
+
+  // リンクで開いたメモを出す。見えない場所のメモは、保存した位置へ動いても何もないので、スクロールしない
+  function openLinked(id) {
+    var note = state.notes.filter(function (n) { return n.id === id; })[0];
+    if (!note) { showError(t('link.openFailed'), t('api.not_found')); return; }
+    var pos = positionOf(note);
+    if (!pos.hidden) window.scrollTo({ top: Math.max(0, pos.y - 120) });
+    openViewer(note);
   }
 
   // 完了かどうかのラベル。色に加えて、完了にはアイコンも付ける
@@ -2255,15 +2336,18 @@
   }
 
   // 読み込みが重なったら、最後に送ったものの結果だけを使う。古い一覧で新しいピンを消さないため
+  // 結果は、読み込めたかどうか。失敗はここで知らせるので、呼び出し側は黙って止まればよい
   var refreshSeq = 0;
   function refresh() {
     var seq = ++refreshSeq;
     return store.list(pagePath()).then(function (notes) {
-      if (seq !== refreshSeq) return;
+      if (seq !== refreshSeq) return true;
       state.notes = notes || [];
       renderPins();
+      return true;
     }).catch(function (err) {
       if (seq === refreshSeq) showError(t('error.loadFailed'), err);
+      return false;
     });
   }
 
@@ -2329,6 +2413,11 @@
     if (!queued && saved === '1') api.enable();
     else if (!queued && saved === null && config.defaultOn) api.enable(false);
     resolveReady();
+    // リンクで開いたときは、準備前の操作のあとでメモを出す。非表示にしていてもオンにするが、選択としては保存しない
+    var linked = linkedId();
+    if (linked) {
+      ready.then(function () { return state.enabled ? refresh() : api.enable(false); }).then(function (loaded) { if (loaded) openLinked(linked); });
+    }
     // 準備前の操作が済んでから ready を知らせる
     ready.then(function () { document.dispatchEvent(new CustomEvent('asternote:ready')); });
   }

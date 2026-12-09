@@ -51,7 +51,7 @@
 GitHub から npm で入れる。バージョンはタグで指定する。
 
 ```sh
-npm i github:hgw/asternote#v0.13.0
+npm i github:hgw/asternote#v0.14.0
 ```
 
 `asternote-copy` で、`asternote.js` と `api.php` を公開ディレクトリに複製する。
@@ -134,7 +134,7 @@ require __DIR__ . '/asternote/asternote.php';
 3. ページに script タグを足す
 
    ```html
-   <script src="https://cdn.jsdelivr.net/gh/hgw/asternote@v0.13.0/asternote.js"
+   <script src="https://cdn.jsdelivr.net/gh/hgw/asternote@v0.14.0/asternote.js"
            data-endpoint="/asternote/api.php"
            data-project="myproject" defer></script>
    ```
@@ -257,6 +257,8 @@ Asternote.onChange((enabled) => { ... });
 - 名前を書かなかったメモは「ななしさん」と表示する。英語の画面では「Anonymous」。保存データの名前は空のまま
 - 日時は、1週間未満なら「5分前」「17時間前」のように相対で、それより前は日付で表示する。マウスを乗せると、正確な日時が出る
 - 「一覧」で、そのページのメモを一覧できる
+- 吹き出しの右上の鎖のアイコンで、そのメモを開く URL をコピーできる。ページの URL に `?asternote=<メモの id>` を付けた形になる
+- この URL を開くと、メモの位置までスクロールして吹き出しを開く。メモを非表示にしていても開く。このときの表示は、選択として保存しない
 - ピンは、クリックした要素からの相対位置で記録する。要素が消えた場合は、記録時の座標に点線付きで表示する
 - 固定表示の要素やスクロールする枠の中に置いたピンも、スクロールに合わせて位置を計算し直す
 - 要素の階層が深くセレクターが長すぎるときは、上限に収まる一番近い親要素を基準にする
