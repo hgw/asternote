@@ -51,7 +51,7 @@ The page in these images is fictional and was made for this explanation.
 Install it from GitHub with npm. Specify the version with a tag.
 
 ```sh
-npm i github:hgw/asternote#v0.14.0
+npm i github:hgw/asternote#v0.15.0
 ```
 
 `asternote-copy` copies `asternote.js` and `api.php` to the public directory.
@@ -134,7 +134,7 @@ Load `asternote.js` from jsDelivr. Only `api.php` and the config file go on your
 3. Add the script tag to the page
 
    ```html
-   <script src="https://cdn.jsdelivr.net/gh/hgw/asternote@v0.14.0/asternote.js"
+   <script src="https://cdn.jsdelivr.net/gh/hgw/asternote@v0.15.0/asternote.js"
            data-endpoint="/asternote/api.php"
            data-project="myproject" defer></script>
    ```
@@ -257,7 +257,11 @@ An `asternote:ready` event fires on `document` when the script has loaded.
 - Pin numbers follow the creation order, including done notes. Hiding done notes does not shift the numbers
 - Notes without a name show "Anonymous". The Japanese screen shows "ななしさん". The saved name stays empty
 - Times within the last week are relative, such as "5 min ago" or "17 hr ago". Older ones show the date. Hover to see the exact time
-- "List" shows the notes on the page
+- "List" shows the notes on the page. Notes with replies show the number of replies
+- You can reply at the bottom of the note popover. Replies are listed oldest first, with the name and time. You can also send with ⌘ / Ctrl + Enter
+- Like notes, anyone can edit and delete replies. The first press of delete shows "Delete?", and the second press deletes it
+- Replies cannot be replied to. A thread has one level only
+- While a reply is unsent, clicking outside the popover does not close it
 - The link icon at the top right of the popover copies a URL that opens the note. It is the page URL with `?asternote=<note id>` added
 - Opening that URL scrolls to the note and opens its popover. It opens even when the notes are closed. This does not count as your choice to show them
 - A pin is recorded relative to the clicked element. If the element disappears, the pin is shown at the recorded position with a dashed outline
@@ -296,7 +300,7 @@ ASTERNOTE_AUTH="user:pass" node export.mjs \
 
 `--lang en` writes English headings and labels. Without it, the output is in Japanese.
 
-The output lists the notes by page. Within each page, open and done notes are listed separately. Dates use the local time of the machine running the export. Area notes get "[Area]", types other than Note get their type name such as "[Fix]", and importance gets stars.
+The output lists the notes by page. Within each page, open and done notes are listed separately. Dates use the local time of the machine running the export. Area notes get "[Area]", types other than Note get their type name such as "[Fix]", and importance gets stars. Replies are listed under their note, indented one level.
 
 ## Storage
 
@@ -321,6 +325,7 @@ The screen uses `code` to show the message in the viewer's language. For an unkn
   - Only when creating a note, the file is moved to `<name>.json.corrupt-<time>` and saving starts over from empty. You can restore the contents by hand
 - Writes go to a temporary file first, which then replaces the original. On failure, an error is returned and the original file stays
 - Reads take a shared lock, and writes take an exclusive lock
+- A note can have up to 200 replies. The storage file can be up to 20 MB. Even past the limit, writes that make the file smaller are accepted
 
 ## Catalog page
 

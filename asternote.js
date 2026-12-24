@@ -63,7 +63,7 @@
   'use strict';
 
   // 版の番号。package.json と同じ値にする。scripts/build-wordpress.sh が確かめる
-  var VERSION = '0.14.0';
+  var VERSION = '0.15.0';
 
   var script = document.currentScript;
   var config = {
@@ -103,6 +103,12 @@
       'viewer.edit': '編集', 'viewer.move': '移動',
       'link.copy': 'リンクをコピー', 'link.copied': 'リンクをコピーしました', 'link.copyFailed': 'リンクをコピーできませんでした',
       'link.openFailed': 'リンクのメモを開けませんでした',
+      'reply.region': '返信', 'reply.count': '返信 {n} 件', 'reply.count1': '返信 1 件', 'reply.body': '返信',
+      'reply.placeholder': '返信を書く', 'reply.send': '返信', 'reply.sendTitle': '⌘ / Ctrl + Enter でも送れる',
+      'reply.sending': '送信しています', 'reply.sent': '返信しました', 'reply.saved': '返信を保存しました', 'reply.deleted': '返信を削除しました',
+      'reply.edit': '返信を編集', 'reply.delete': '返信を削除', 'reply.confirmDelete': '本当に削除？', 'reply.editBody': '返信の本文',
+      'reply.dirty': '書きかけの返信があります。送るか、消してください',
+      'reply.failed': '返信できませんでした', 'reply.saveFailed': '返信を保存できませんでした', 'reply.deleteFailed': '返信を削除できませんでした',
       'list.region': 'メモの一覧', 'list.empty': 'このページのメモはまだありません。',
       'list.doneHidden': '完了したメモが {n} 件あります。設定の「完了したメモも表示」で見られます。',
       'list.doneHidden1': '完了したメモが 1 件あります。設定の「完了したメモも表示」で見られます。',
@@ -120,6 +126,7 @@
       'error.response': 'サーバーの応答が不正です（{n}）', 'error.localSave': 'ブラウザに保存できませんでした',
       // api.php の code に対応する文言。知らない code は、api.php の error の文をそのまま出す
       'api.not_found': 'メモが見つかりません', 'api.too_many_notes': 'メモの数が上限の {limit} 件に達しています',
+      'api.too_many_replies': '返信の数が上限の {limit} 件に達しています', 'api.reply_not_found': '返信が見つかりません', 'api.data_full': '保存データが上限の大きさに達しています',
       'api.empty_body': '本文が空です', 'api.too_large': 'リクエストが大きすぎます', 'api.bad_json': 'JSON が不正です',
       'api.bad_action': 'action が不正です', 'api.bad_project': 'project が不正です', 'api.unknown_project': 'project が見つかりません',
       'api.missing_header': 'ヘッダーがありません', 'api.method_not_allowed': 'GET か POST だけを受け付けます',
@@ -155,6 +162,12 @@
       'viewer.edit': 'Edit', 'viewer.move': 'Move',
       'link.copy': 'Copy link', 'link.copied': 'Link copied', 'link.copyFailed': 'Could not copy the link',
       'link.openFailed': 'Could not open the linked note',
+      'reply.region': 'Replies', 'reply.count': '{n} replies', 'reply.count1': '1 reply', 'reply.body': 'Reply',
+      'reply.placeholder': 'Write a reply', 'reply.send': 'Reply', 'reply.sendTitle': 'You can also send with ⌘ / Ctrl + Enter',
+      'reply.sending': 'Sending', 'reply.sent': 'Reply sent', 'reply.saved': 'Reply saved', 'reply.deleted': 'Reply deleted',
+      'reply.edit': 'Edit reply', 'reply.delete': 'Delete reply', 'reply.confirmDelete': 'Delete?', 'reply.editBody': 'Reply text',
+      'reply.dirty': 'You have an unsent reply. Send it or clear it',
+      'reply.failed': 'Could not send the reply', 'reply.saveFailed': 'Could not save the reply', 'reply.deleteFailed': 'Could not delete the reply',
       'list.region': 'Note list', 'list.empty': 'No notes on this page yet.',
       'list.doneHidden': '{n} done notes are hidden. Turn on "Show done notes" in Settings to see them.',
       'list.doneHidden1': '1 done note is hidden. Turn on "Show done notes" in Settings to see it.',
@@ -171,6 +184,7 @@
       'error.colon': ': ',
       'error.response': 'Unexpected server response ({n})', 'error.localSave': 'Could not save in the browser',
       'api.not_found': 'Note not found', 'api.too_many_notes': 'The number of notes has reached the limit of {limit}',
+      'api.too_many_replies': 'The number of replies has reached the limit of {limit}', 'api.reply_not_found': 'Reply not found', 'api.data_full': 'The saved data has reached its size limit',
       'api.empty_body': 'The text is empty', 'api.too_large': 'The request is too large', 'api.bad_json': 'Invalid JSON',
       'api.bad_action': 'Invalid action', 'api.bad_project': 'Invalid project', 'api.unknown_project': 'Project not found',
       'api.missing_header': 'A required header is missing', 'api.method_not_allowed': 'Only GET and POST are allowed',
@@ -211,6 +225,13 @@
     return list.filter(function (x) { return x.key === key; })[0] || list[0];
   };
   var statusOf = function (key) { return byKey(STATUS, key); };
+
+  // 返信。上限は api.php と同じ。返信のない古いメモや、形の崩れた値は空として扱う
+  var MAX_REPLIES = 200;
+  var replyCount = function (n) { return n === 1 ? t('reply.count1') : t('reply.count', { n: n }); };
+  var repliesOf = function (note) {
+    return Array.isArray(note && note.replies) ? note.replies.filter(function (r) { return r && typeof r.id === 'string' && typeof r.body === 'string'; }) : [];
+  };
 
   // メモの種類。ピンにアイコンで出す。「メモ」はふつうのメモで、アイコンは出さない
   // 種類のキーと重要度の上限は api.php と export.mjs にも同じ値がある。変えるときは3か所をそろえる
@@ -367,6 +388,9 @@
       create: function (note) { return call({ action: 'create', note: note }).then(function (r) { return r.data.note; }); },
       update: function (id, fields) { return call({ action: 'update', id: id, fields: fields }).then(function (r) { return r.data.note; }); },
       remove: function (id) { return call({ action: 'delete', id: id }).then(function (r) { return r.data; }); },
+      reply: function (id, body, author) { return call({ action: 'reply', id: id, body: body, author: author }).then(function (r) { return r.data.note; }); },
+      updateReply: function (id, replyId, body) { return call({ action: 'reply_update', id: id, replyId: replyId, body: body }).then(function (r) { return r.data.note; }); },
+      removeReply: function (id, replyId) { return call({ action: 'reply_delete', id: id, replyId: replyId }).then(function (r) { return r.data.note; }); },
     };
   }
 
@@ -407,7 +431,40 @@
           resolve({ ok: true });
         });
       },
+      // 返信の操作。api.php と同じく、返信を含めたメモ全体を返す。上限も api.php と同じ
+      reply: function (id, body, author) {
+        return editReplies(id, function (list) {
+          if (list.length >= MAX_REPLIES) throw new Error(t('api.too_many_replies', { limit: MAX_REPLIES }));
+          list.push({ id: Math.random().toString(16).slice(2, 14), body: body, author: author, createdAt: now(), updatedAt: now() });
+        });
+      },
+      updateReply: function (id, replyId, body) {
+        return editReplies(id, function (list) {
+          var r = list.filter(function (x) { return x.id === replyId; })[0];
+          if (!r) throw new Error(t('api.reply_not_found'));
+          r.body = body;
+          r.updatedAt = now();
+        });
+      },
+      removeReply: function (id, replyId) {
+        return editReplies(id, function (list) {
+          var i = list.map(function (x) { return x.id; }).indexOf(replyId);
+          if (i < 0) throw new Error(t('api.reply_not_found'));
+          list.splice(i, 1);
+        });
+      },
     };
+    function editReplies(id, fn) {
+      return new Promise(function (resolve) {
+        var all = read();
+        var n = all.filter(function (x) { return x.id === id; })[0];
+        if (!n) throw new Error(t('api.not_found'));
+        n.replies = repliesOf(n).slice();
+        fn(n.replies);
+        write(all);
+        resolve(n);
+      });
+    }
   }
 
   // ---------- 位置の記録と復元 ----------
@@ -836,6 +893,21 @@
       '.pn-headrow .pn-kind{margin:0}',
       // 本文は罫線で囲まず、文字の大きさと上下の余白で目が向くようにする
       '.pn-body--view{margin:0 0 8px;padding:6px 0 2px;font-size:15px;line-height:1.7}',
+      // 返信は罫線で本文と分け、名前と日時を本文の上に置く。入力欄は一番下
+      '.pn-thread{margin-top:12px;padding-top:2px;border-top:1px solid var(--pn-border)}',
+      '.pn-replies{margin:0;padding:0;list-style:none}',
+      '.pn-reply{margin:0;padding:8px 0;border-bottom:1px solid var(--pn-border)}',
+      '.pn-reply-head{display:flex;align-items:center;gap:4px;min-height:28px}',
+      '.pn-reply-head .pn-meta{flex:1;min-width:0;overflow-wrap:anywhere}',
+      '.pn-reply-acts{display:flex;gap:2px}',
+      '.pn-reply-body{margin:2px 0 0}',
+      '.pn-mini{display:inline-flex;align-items:center;justify-content:center;gap:4px;min-width:28px;height:28px;padding:0 6px;border:0;border-radius:999px;background:none;color:var(--pn-muted);font:inherit;font-size:12px;cursor:pointer;white-space:nowrap}',
+      '.pn-mini:hover{background:var(--pn-subtle);color:var(--pn-fg)}',
+      '.pn-mini--danger[data-confirm="1"]{color:var(--pn-danger)}',
+      '.pn-mini[aria-disabled="true"]{opacity:.5;cursor:default}',
+      '.pn-pop .pn-thread textarea{min-height:56px}',
+      '.pn-reply-send{display:flex;gap:6px;align-items:center}',
+      '.pn-pop .pn-reply-send input[type="text"]{flex:1;min-width:0;margin:0}',
       '.pn-line{display:block;margin-top:2px}',
       '.pn-tag{display:inline-flex;align-items:center;gap:3px;padding:2px 8px;border-radius:999px;color:#fff;font-size:12px;font-weight:500;margin-right:6px}',
       '.pn-tag .pn-icon svg{width:12px;height:12px;stroke-width:2.5}',
@@ -1744,6 +1816,8 @@
       type: 'button', class: 'pn-btn' + (done ? '' : ' pn-btn--primary'),
       onclick: function () {
         if (toggleDone.disabled) return;
+        // 完了にすると吹き出しを閉じる。書きかけの返信があれば、切り替えずに案内を出す
+        if (viewer.isDirty && viewer.isDirty()) { viewer.warn(); return; }
         toggleDone.disabled = true;
         // 通信の間にほかの吹き出しを開いていたら、それは閉じない。書きかけの内容を守るため
         store.update(note.id, { status: done ? 'open' : 'done' }).then(refresh).then(function () {
@@ -1760,7 +1834,7 @@
       type: 'button', class: 'pn-btn',
       onclick: function (e) {
         if (!pinFor(note.id)) return;
-        closePopover(KEEP_FOCUS);
+        if (!requestClosePopover(KEEP_FOCUS)) return;
         setPlacing(true, { move: note.id, keyboard: e.detail === 0 });
       },
     }, label('move', t('viewer.move')));
@@ -1773,13 +1847,17 @@
     var title = num > 0
       ? [h('span', { 'aria-hidden': 'true', text: '#' + num }), h('span', { class: 'pn-sr', text: t('viewer.note', { n: num }) })]
       : t('viewer.noteNoNum');
+    var thread = threadEl(note);
     showPopover([
       h('p', { class: 'pn-body pn-body--view', 'data-user-text': '', text: note.body }),
       positionOf(note).hidden ? h('p', { class: 'pn-meta pn-hidden-note', text: t('viewer.hidden') }) : null,
       metaEl('div', note),
       h('div', { class: 'pn-row' }, [toggleDone, edit, move]),
+      thread.el,
     ], title, returnTo || note.id, [kindLabel, done ? statusTag(s) : null, imp ? starsEl(imp) : null]);
     var viewer = popover;
+    popover.isDirty = thread.isDirty;
+    popover.warn = thread.warn;
     var link = linkButton(note);
     popover.insertBefore(link, popover.querySelector('.pn-x'));
     popover.appendChild(link.status);
@@ -1788,6 +1866,162 @@
     movePopover();
     // キーボードで開いたときに、読み上げとフォーカスが吹き出しに移るようにする
     popover.focus({ preventScroll: true });
+  }
+
+  // ---------- 返信 ----------
+  // 閲覧の吹き出しの下に、返信の一覧と入力欄を出す。スレッドは1段だけで、返信への返信はない
+  // 返信の操作は1つずつ受け付ける。結果は読み上げ用の欄で伝え、フォーカスは操作した場所の近くに戻す
+  function threadEl(note) {
+    var busy = false;
+    var editing = null; // 書き換え中の返信。{ id, area, initial, save }
+    var count = h('div', { class: 'pn-label', 'aria-hidden': 'true' });
+    var list = h('ol', { class: 'pn-replies' });
+    var area = h('textarea', { class: 'pn-reply-input', placeholder: t('reply.placeholder'), 'aria-label': t('reply.body'), maxlength: '2000', rows: '2', 'data-user-text': '' });
+    var author = h('input', { type: 'text', 'data-user-text': '', placeholder: ANONYMOUS, 'aria-label': t('editor.name'), autocomplete: 'name', maxlength: '40', value: ls.get('asternote:author') || '' });
+    var send = h('button', { type: 'button', class: 'pn-btn pn-btn--primary', text: t('reply.send'), title: t('reply.sendTitle'), onclick: submit });
+    var error = h('p', { class: 'pn-error', role: 'alert' });
+    var status = h('p', { class: 'pn-sr', role: 'status' });
+    var el = h('div', { class: 'pn-thread', role: 'group', 'aria-label': t('reply.region') }, [
+      count, list, area, h('div', { class: 'pn-reply-send' }, [author, send]), error, status,
+    ]);
+
+    // ⌘ / Ctrl + Enter で送る。日本語の変換中の Enter は無視する
+    var byKey = function (fn) {
+      return function (e) {
+        if (e.key !== 'Enter' || !(e.metaKey || e.ctrlKey) || e.isComposing || e.keyCode === 229) return;
+        e.preventDefault();
+        fn();
+      };
+    };
+    area.addEventListener('keydown', byKey(submit));
+    author.addEventListener('keydown', byKey(submit));
+
+    var setBusy = function (on, message) {
+      busy = on;
+      Array.prototype.forEach.call(el.querySelectorAll('button'), function (b) {
+        if (on) b.setAttribute('aria-disabled', 'true'); else b.removeAttribute('aria-disabled');
+      });
+      status.textContent = message || '';
+    };
+    // 保存先が返したメモで、手元の一覧を置き換える。ピンと一覧は、読み直して描き直す
+    // 書き換え中の返信は、その返信を保存したときと、その返信が消えたときだけ閉じる。ほかの操作で書きかけを失わないように
+    var apply = function (updated, message) {
+      note = updated;
+      state.notes = state.notes.map(function (n) { return n.id === updated.id ? updated : n; });
+      if (editing && !repliesOf(updated).some(function (r) { return r.id === editing.id; })) editing = null;
+      setBusy(false, message);
+      render();
+      refresh();
+    };
+    var failed = function (prefix) {
+      return function (err) {
+        setBusy(false);
+        error.textContent = prefix + t('error.colon') + (err && err.message ? err.message : err);
+      };
+    };
+
+    function submit() {
+      if (busy) return;
+      var body = area.value.trim();
+      if (!body) { error.textContent = t('editor.empty'); area.focus(); return; }
+      error.textContent = '';
+      ls.set('asternote:author', author.value.trim());
+      setBusy(true, t('reply.sending'));
+      store.reply(note.id, body, author.value.trim()).then(function (updated) {
+        area.value = '';
+        apply(updated, t('reply.sent'));
+        area.focus();
+      }).catch(failed(t('reply.failed')));
+    }
+
+    function render(focusId, focusWhat) {
+      var replies = repliesOf(note);
+      count.textContent = replies.length ? replyCount(replies.length) : '';
+      count.hidden = !replies.length;
+      list.textContent = '';
+      replies.forEach(function (r) { list.appendChild(replyItem(r)); });
+      list.hidden = !replies.length;
+      if (focusId) {
+        var target = list.querySelector('[data-reply="' + focusId + '"] .pn-mini[data-act="' + focusWhat + '"]');
+        if (target) target.focus();
+      }
+    }
+
+    function replyItem(r) {
+      var li = h('li', { class: 'pn-reply', 'data-reply': r.id });
+      if (editing && editing.id === r.id) {
+        var save = h('button', { type: 'button', class: 'pn-btn pn-btn--primary', text: t('editor.save'), title: t('editor.saveTitle'), onclick: function () {
+          if (busy) return;
+          var body = editing.area.value.trim();
+          if (!body) { error.textContent = t('editor.empty'); editing.area.focus(); return; }
+          error.textContent = '';
+          setBusy(true, t('editor.saving'));
+          store.updateReply(note.id, r.id, body).then(function (updated) {
+            editing = null;
+            apply(updated, t('reply.saved'));
+            render(r.id, 'edit');
+          }).catch(failed(t('reply.saveFailed')));
+        } });
+        var cancel = h('button', { type: 'button', class: 'pn-btn', text: t('editor.cancel'), onclick: function () {
+          if (busy) return;
+          editing = null;
+          error.textContent = '';
+          render(r.id, 'edit');
+        } });
+        editing.save = save;
+        li.appendChild(editing.area);
+        li.appendChild(h('div', { class: 'pn-row' }, [save, cancel]));
+        return li;
+      }
+      var edit = h('button', { type: 'button', class: 'pn-mini', 'data-act': 'edit', 'aria-label': t('reply.edit'), title: t('reply.edit'), onclick: function () {
+        if (busy) return;
+        // 別の返信を書き換え中なら、その内容を守るため、切り替えずに案内を出す
+        if (editing && editing.area.value !== editing.initial) { warn(); return; }
+        var box = h('textarea', { 'aria-label': t('reply.editBody'), maxlength: '2000', rows: '3', 'data-user-text': '' });
+        box.value = r.body;
+        // 描き直すたびに保存ボタンは作り直すので、キーで押すのはそのときのボタンにする
+        box.addEventListener('keydown', byKey(function () { if (editing && editing.save) editing.save.click(); }));
+        editing = { id: r.id, area: box, initial: r.body, save: null };
+        error.textContent = '';
+        render();
+        box.focus();
+      } }, [iconEl('pencil')]);
+      // 削除は、1回目で「本当に削除？」と出し、2回目で消す。フォーカスが外れたら確認を解く
+      var del = h('button', { type: 'button', class: 'pn-mini pn-mini--danger', 'data-act': 'delete', 'aria-label': t('reply.delete'), title: t('reply.delete'), onclick: function () {
+        if (busy) return;
+        if (del.dataset.confirm !== '1') { setConfirm(true); return; }
+        error.textContent = '';
+        setBusy(true);
+        store.removeReply(note.id, r.id).then(function (updated) {
+          apply(updated, t('reply.deleted'));
+          area.focus();
+        }).catch(function (err) { setConfirm(false); failed(t('reply.deleteFailed'))(err); });
+      } }, [iconEl('trash-2')]);
+      var setConfirm = function (on) {
+        del.dataset.confirm = on ? '1' : '';
+        var name = on ? t('reply.confirmDelete') : t('reply.delete');
+        del.setAttribute('aria-label', name);
+        del.title = name;
+        if (on) del.appendChild(h('span', { text: name }));
+        else if (del.lastChild.nodeName === 'SPAN' && !del.lastChild.classList.contains('pn-icon')) del.lastChild.remove();
+      };
+      del.addEventListener('blur', function () { if (!busy && del.dataset.confirm === '1') setConfirm(false); });
+      li.appendChild(h('div', { class: 'pn-reply-head' }, [metaEl('div', r), h('div', { class: 'pn-reply-acts' }, [edit, del])]));
+      li.appendChild(h('p', { class: 'pn-body pn-reply-body', 'data-user-text': '', text: r.body }));
+      return li;
+    }
+
+    // 書きかけの返信や、書き換え中の返信があれば、吹き出しを閉じない
+    var isDirty = function () {
+      return area.value.trim() !== '' || (!!editing && editing.area.value !== editing.initial);
+    };
+    function warn() {
+      error.textContent = t('reply.dirty');
+      (editing && editing.area.value !== editing.initial ? editing.area : area).focus();
+    }
+
+    render();
+    return { el: el, isDirty: isDirty, warn: warn };
   }
 
   // ---------- メモへのリンク ----------
@@ -2262,6 +2496,8 @@
           isMemo(kindOf(n.kind)) ? null : h('span', { class: 'pn-kind' }, [iconEl(kindOf(n.kind).icon), h('span', { text: kindOf(n.kind).label })]),
           importanceOf(n) ? starsEl(importanceOf(n)) : null,
           positionOf(n).hidden ? h('span', { class: 'pn-meta', text: t('pin.hidden') }) : null,
+          // 読み上げで前の語とつながらないよう、見えない区切りを先に置く
+          repliesOf(n).length ? h('span', { class: 'pn-meta' }, [h('span', { class: 'pn-sr', text: t('sep') }), document.createTextNode(replyCount(repliesOf(n).length))]) : null,
         ]),
         h('span', { class: 'pn-line', 'data-user-text': '', text: n.body.length > 60 ? n.body.slice(0, 60) + '…' : n.body }),
         metaEl('span', n, 'pn-line'),
