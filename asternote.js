@@ -1816,6 +1816,8 @@
       type: 'button', class: 'pn-btn' + (done ? '' : ' pn-btn--primary'),
       onclick: function () {
         if (toggleDone.disabled) return;
+        // 完了にすると吹き出しを閉じる。書きかけの返信があれば、切り替えずに案内を出す
+        if (viewer.isDirty && viewer.isDirty()) { viewer.warn(); return; }
         toggleDone.disabled = true;
         // 通信の間にほかの吹き出しを開いていたら、それは閉じない。書きかけの内容を守るため
         store.update(note.id, { status: done ? 'open' : 'done' }).then(refresh).then(function () {
@@ -1832,7 +1834,7 @@
       type: 'button', class: 'pn-btn',
       onclick: function (e) {
         if (!pinFor(note.id)) return;
-        closePopover(KEEP_FOCUS);
+        if (!requestClosePopover(KEEP_FOCUS)) return;
         setPlacing(true, { move: note.id, keyboard: e.detail === 0 });
       },
     }, label('move', t('viewer.move')));
@@ -1902,10 +1904,11 @@
       status.textContent = message || '';
     };
     // 保存先が返したメモで、手元の一覧を置き換える。ピンと一覧は、読み直して描き直す
+    // 書き換え中の返信は、その返信を保存したときと、その返信が消えたときだけ閉じる。ほかの操作で書きかけを失わないように
     var apply = function (updated, message) {
       note = updated;
       state.notes = state.notes.map(function (n) { return n.id === updated.id ? updated : n; });
-      editing = null;
+      if (editing && !repliesOf(updated).some(function (r) { return r.id === editing.id; })) editing = null;
       setBusy(false, message);
       render();
       refresh();
@@ -1954,6 +1957,7 @@
           error.textContent = '';
           setBusy(true, t('editor.saving'));
           store.updateReply(note.id, r.id, body).then(function (updated) {
+            editing = null;
             apply(updated, t('reply.saved'));
             render(r.id, 'edit');
           }).catch(failed(t('reply.saveFailed')));
