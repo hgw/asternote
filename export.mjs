@@ -156,6 +156,12 @@ for (const [page, list] of [...byPage].sort(([a], [b]) => a.localeCompare(b))) {
       const imp = importanceOf(n.importance);
       const star = imp ? `${'★'.repeat(imp)} ` : '';
       lines.push(`- ${area}${kind}${star}${text(n.body)}${M.meta(meta)}`);
+      // 返信は、メモの下に1段下げて並べる。形の崩れた返信は飛ばす
+      for (const r of Array.isArray(n.replies) ? n.replies : []) {
+        if (!r || typeof r.body !== 'string') continue;
+        const rmeta = [text(r.author) || ANONYMOUS, day(r.updatedAt || r.createdAt)].filter(Boolean).join(M.sep);
+        lines.push(`  - ${text(r.body)}${M.meta(rmeta)}`);
+      }
     }
     lines.push('');
   }

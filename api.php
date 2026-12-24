@@ -6,6 +6,10 @@
  * POST {action:create, note:{...}}  メモを作る
  * POST {action:update, id, fields}  メモを更新する。fields に位置の値があれば位置も変える
  * POST {action:delete, id}          メモを削除する
+ * POST {action:reply, id, body, author}            メモに返信を足す
+ * POST {action:reply_update, id, replyId, body}    返信を書き換える
+ * POST {action:reply_delete, id, replyId}          返信を削除する
+ * 返信の操作は、どれも返信を含めたメモ全体を {note} で返す
  *
  * エラーは {error, code} で返す。error は日本語の文、code は種類を表す記号。例 not_found
  * 画面は code を見て、見る人の言語の文言にする。設定の不備は、どれも code を config にする
@@ -34,6 +38,11 @@ const MAX_IMPORTANCE = 3;
 const MAX_NOTES = 2000;
 // POST の本文の上限。メモ1件は本文 2000 字と位置の値なので、これで十分に収まる
 const MAX_REQUEST_BYTES = 65536;
+// 1件のメモに付けられる返信の数
+const MAX_REPLIES = 200;
+// 保存ファイルの大きさの上限。返信を足すと、メモの数の上限だけではディスクを守れないため
+// 上限を超えたあとも、ファイルが小さくなる書き込みは受け付ける。返信やメモを消して空きを作れるように
+const MAX_DATA_BYTES = 20 * 1024 * 1024;
 
 /** 種類。知らない値は「メモ」にする */
 function kind_value($value): string
@@ -240,7 +249,12 @@ function with_notes(string $project, callable $fn, bool $write, bool $recover = 
 
     $result = $fn($notes);
     if ($write && array_key_exists('save', $result)) {
-        $json = json_encode(array_values($result['save']), JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES | JSON_PRETTY_PRINT);
+        $flags = JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES | JSON_PRETTY_PRINT;
+        $json = json_encode(array_values($result['save']), $flags);
+        // 大きさは、書き込み前の配列を同じ形で書いたときと比べる。手で書いたファイルは改行や空白の量が違うため
+        if ($json !== false && strlen($json) > MAX_DATA_BYTES && strlen($json) > strlen((string) json_encode(array_values($notes), $flags))) {
+            fail(409, 'data_full', '保存データが上限の大きさに達しています');
+        }
         $tmp = "$path.tmp";
         if ($json === false || @file_put_contents($tmp, $json) !== strlen($json) || !@rename($tmp, $path)) {
             @unlink($tmp);
@@ -375,7 +389,74 @@ function handle($config): void
         respond(200, $action === 'delete' ? ['ok' => true] : ['note' => $found]);
     }
 
+    if ($action === 'reply' || $action === 'reply_update' || $action === 'reply_delete') {
+        $id = text($input['id'] ?? '', 40);
+        $replyId = text($input['replyId'] ?? '', 40);
+        $body = text($input['body'] ?? '', 2000);
+        if ($action !== 'reply_delete' && $body === '') fail(400, 'empty_body', '本文が空です');
+        $author = text($input['author'] ?? '', 40);
+        $found = with_notes($project, function (array $notes) use ($action, $id, $replyId, $body, $author, $now) {
+            foreach ($notes as $i => $n) {
+                if (($n['id'] ?? '') !== $id) continue;
+                $replies = replies_of($n);
+                if ($action === 'reply') {
+                    if (count($replies) >= MAX_REPLIES) {
+                        fail(409, 'too_many_replies', '返信の数が上限の ' . MAX_REPLIES . ' 件に達しています', ['limit' => MAX_REPLIES]);
+                    }
+                    $replies[] = [
+                        'id' => bin2hex(random_bytes(6)),
+                        'body' => $body,
+                        'author' => $author,
+                        'createdAt' => $now,
+                        'updatedAt' => $now,
+                    ];
+                } else {
+                    $at = null;
+                    foreach ($replies as $j => $r) {
+                        if ($r['id'] === $replyId) { $at = $j; break; }
+                    }
+                    if ($at === null) return ['return' => false];
+                    if ($action === 'reply_delete') {
+                        array_splice($replies, $at, 1);
+                    } else {
+                        $replies[$at]['body'] = $body;
+                        $replies[$at]['updatedAt'] = $now;
+                    }
+                }
+                $n['replies'] = $replies;
+                $notes[$i] = $n;
+                return ['save' => $notes, 'return' => $n];
+            }
+            return ['return' => null];
+        }, true);
+        if ($found === null) fail(404, 'not_found', 'メモが見つかりません');
+        if ($found === false) fail(404, 'reply_not_found', '返信が見つかりません');
+        respond(200, ['note' => $found]);
+    }
+
     fail(400, 'bad_action', 'action が不正です');
+}
+
+/**
+ * メモの返信の配列。返信のない古いメモや、形の崩れた値は空として扱う
+ * 項目ごとに形を確かめ、id のないものは捨てる。手で直した保存データでも、操作の途中で止まらないように
+ */
+function replies_of(array $note): array
+{
+    $list = $note['replies'] ?? [];
+    if (!is_array($list)) return [];
+    $out = [];
+    foreach ($list as $r) {
+        if (!is_array($r) || !is_string($r['id'] ?? null) || $r['id'] === '') continue;
+        $out[] = [
+            'id' => $r['id'],
+            'body' => is_string($r['body'] ?? null) ? $r['body'] : '',
+            'author' => is_string($r['author'] ?? null) ? $r['author'] : '',
+            'createdAt' => is_string($r['createdAt'] ?? null) ? $r['createdAt'] : '',
+            'updatedAt' => is_string($r['updatedAt'] ?? null) ? $r['updatedAt'] : '',
+        ];
+    }
+    return $out;
 }
 
 // 直接開かれたときだけ、隣の設定ファイルで動く。ライブラリとして読み込まれたときは関数の定義だけにする
