@@ -103,7 +103,7 @@
       'viewer.edit': '編集', 'viewer.move': '移動',
       'link.copy': 'リンクをコピー', 'link.copied': 'リンクをコピーしました', 'link.copyFailed': 'リンクをコピーできませんでした',
       'link.openFailed': 'リンクのメモを開けませんでした',
-      'reply.region': '返信', 'reply.count': '返信 {n} 件', 'reply.body': '返信',
+      'reply.region': '返信', 'reply.count': '返信 {n} 件', 'reply.count1': '返信 1 件', 'reply.body': '返信',
       'reply.placeholder': '返信を書く', 'reply.send': '返信', 'reply.sendTitle': '⌘ / Ctrl + Enter でも送れる',
       'reply.sending': '送信しています', 'reply.sent': '返信しました', 'reply.saved': '返信を保存しました', 'reply.deleted': '返信を削除しました',
       'reply.edit': '返信を編集', 'reply.delete': '返信を削除', 'reply.confirmDelete': '本当に削除？', 'reply.editBody': '返信の本文',
@@ -162,7 +162,7 @@
       'viewer.edit': 'Edit', 'viewer.move': 'Move',
       'link.copy': 'Copy link', 'link.copied': 'Link copied', 'link.copyFailed': 'Could not copy the link',
       'link.openFailed': 'Could not open the linked note',
-      'reply.region': 'Replies', 'reply.count': '{n} replies', 'reply.body': 'Reply',
+      'reply.region': 'Replies', 'reply.count': '{n} replies', 'reply.count1': '1 reply', 'reply.body': 'Reply',
       'reply.placeholder': 'Write a reply', 'reply.send': 'Reply', 'reply.sendTitle': 'You can also send with ⌘ / Ctrl + Enter',
       'reply.sending': 'Sending', 'reply.sent': 'Reply sent', 'reply.saved': 'Reply saved', 'reply.deleted': 'Reply deleted',
       'reply.edit': 'Edit reply', 'reply.delete': 'Delete reply', 'reply.confirmDelete': 'Delete?', 'reply.editBody': 'Reply text',
@@ -228,6 +228,7 @@
 
   // 返信。上限は api.php と同じ。返信のない古いメモや、形の崩れた値は空として扱う
   var MAX_REPLIES = 200;
+  var replyCount = function (n) { return n === 1 ? t('reply.count1') : t('reply.count', { n: n }); };
   var repliesOf = function (note) {
     return Array.isArray(note && note.replies) ? note.replies.filter(function (r) { return r && typeof r.id === 'string' && typeof r.body === 'string'; }) : [];
   };
@@ -1932,7 +1933,7 @@
 
     function render(focusId, focusWhat) {
       var replies = repliesOf(note);
-      count.textContent = replies.length ? t('reply.count', { n: replies.length }) : '';
+      count.textContent = replies.length ? replyCount(replies.length) : '';
       count.hidden = !replies.length;
       list.textContent = '';
       replies.forEach(function (r) { list.appendChild(replyItem(r)); });
@@ -2491,7 +2492,8 @@
           isMemo(kindOf(n.kind)) ? null : h('span', { class: 'pn-kind' }, [iconEl(kindOf(n.kind).icon), h('span', { text: kindOf(n.kind).label })]),
           importanceOf(n) ? starsEl(importanceOf(n)) : null,
           positionOf(n).hidden ? h('span', { class: 'pn-meta', text: t('pin.hidden') }) : null,
-          repliesOf(n).length ? h('span', { class: 'pn-meta', text: t('reply.count', { n: repliesOf(n).length }) }) : null,
+          // 読み上げで前の語とつながらないよう、見えない区切りを先に置く
+          repliesOf(n).length ? h('span', { class: 'pn-meta' }, [h('span', { class: 'pn-sr', text: t('sep') }), document.createTextNode(replyCount(repliesOf(n).length))]) : null,
         ]),
         h('span', { class: 'pn-line', 'data-user-text': '', text: n.body.length > 60 ? n.body.slice(0, 60) + '…' : n.body }),
         metaEl('span', n, 'pn-line'),
